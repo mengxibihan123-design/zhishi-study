@@ -24,10 +24,11 @@ export function Arc({pct}){
  return <line key={i} x1={168-150*Math.cos(a)} y1={142-140*Math.sin(a)} x2={168-(150-r)*Math.cos(a)} y2={142-(140-r)*Math.sin(a)} strokeWidth={i%10===0?1.9:.95} opacity={i<=pct*.8?1:.42} stroke="currentColor"/>
  })}</svg>
 }
-export function Week({days,choose,selected,today,items}){return <div className="week card">
+export function Week({days,choose,selected,today,items,school=true,occasions=[]}){return <div className="week card">
  <button className="icon" aria-label="上一周" onClick={()=>choose(-7)}><ChevronLeft/></button>
  {days.map((d,i)=>{
-   const event=schoolDay(d)
+   const custom=occasions.find(v=>v.date===d)
+   const event=custom?{tag:custom.title.slice(0,2),detail:custom.title,kind:'off'}:school?schoolDay(d):null
    const label=event?md(d)+' · 星期'+cn[i]+' · '+event.detail:md(d)
    return <button className={'weekday '+(d===selected?'on ':'')+(d===today?'now ':'')+(event?'schoolWeek s-'+event.kind:'')} key={d} onClick={()=>choose(d)} aria-label={label} title={label} aria-pressed={d===selected}><span>{cn[i]}</span><b>{+d.slice(8)}{event&&<em>{event.tag}</em>}</b>{items.some(t=>t.date===d&&!t.done)&&<i/>}</button>
  })}

@@ -3,7 +3,7 @@ import {ChevronLeft,ChevronRight,ChartNoAxesCombined} from 'lucide-react'
 import {dur,md,cn} from './state'
 import {MonthLink} from './MonthGoal'
 import {SubjectPie} from './StudyPie'
-import {activity,level} from './calendarData'
+import {activity,level,peakRun} from './calendarData'
 
 const legend=['无记录','不足30分钟','30至不足90分钟','90至不足180分钟','180分钟以上']
 const compact=ms=>!ms?'—':ms<60000?Math.max(1,Math.floor(ms/1000))+'秒':ms<3600000?Math.floor(ms/60000)+'分':(ms/3600000).toFixed(1)+'h'
@@ -13,6 +13,7 @@ export default function Activity({rows,d,today,now,entries,projects,choose,show,
  const [detail,details]=useState(monthly),[filter,setFilter]=useState('')
  const stats=activity(year,entries,projects,now,filter)
  const selected=stats.months[month],data=detail?selected:stats
+ const streak=peakRun(detail?selected.days:stats.months.flatMap(m=>m.days))
  const maxY=Number(today.slice(0,4)),maxM=+today.slice(5,7)-1
  const next=year<maxY||detail&&month<maxM
  function change(n){
@@ -42,6 +43,7 @@ export default function Activity({rows,d,today,now,entries,projects,choose,show,
    <div><small>学习天数</small><strong>{data.active} 天</strong></div>
    <div><small>学习日均</small><strong>{data.active?dur(data.sum/data.active):'—'}</strong></div>
   </div>
+  <div className="streak25"><b>{detail?'月内':'年内'}最长连续学习 {streak.longest} 天</b>{streak.end&&<small>截至 {md(streak.end)}</small>}</div>
   {detail&&<MonthLink month={selected.key} rows={rows} show={show}/>}
   {!detail?<div className="yearHeat">{stats.months.map((a,i)=><button className={a.key===today.slice(0,7)?'thisMonth':''} key={a.key} onClick={()=>open(i)} disabled={year===maxY&&i>maxM} aria-label={(i+1)+'月，专注'+dur(a.sum)}>
     <span><b>{i+1}月</b><small>{compact(a.sum)}</small></span>

@@ -14,6 +14,6 @@ export function OfflinePanel({status}){
  return <div className="offlineInfo">
    <h3>{status}</h3>
    <p>学习记录保存在当前浏览器中。请固定文件位置，避免使用无痕窗口。清除浏览器数据可能导致记录丢失。</p>
-   <p>在「偏好设置」中可以导出学习数据。导出的文件包含手记，请妥善保管。</p>
+   <p>在「偏好设置」的「备份与恢复」中导出或导入学习数据。导出的文件包含手记，请妥善保管。</p>
  </div>
 }

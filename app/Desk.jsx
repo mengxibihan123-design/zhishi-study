@@ -4,7 +4,7 @@ import {CalendarDays,ChartNoAxesCombined,Check,Plus,ChevronDown,ChevronLeft,Chev
 import {StudyPie} from './StudyPie'
 import {SceneryPicker,Gallery} from './Campus'
 import {MonthPanel,MonthLink} from './MonthGoal'
-import {monthId,completion} from './monthPlan'
+import {monthId,completion,monthStatus} from './monthPlan'
 import {countText,countUpSubjects,effectiveTask,focusChoice,plannedSpans,asCountUp,focusTarget,snap,makeTasks,recordedBlocks,startCourse,todayClock} from './timing.js'
 import {dailyList,dailyRank,displayDates,isDaily,isRoutine,isWords,dailyMatch,dailyTime,subjectTime} from './daily.js'
 import {SchoolCalendar} from './SchoolCalendar'
@@ -12,6 +12,10 @@ import Activity from './Activity'
 import {UpdatePanel,useUpdates} from './Update'
 import {Study} from './Study'
 import {OfflinePanel,useOffline} from './OfflinePanel'
+import {Backup} from './Backup'
+import {Routines,CalendarPrefs} from './Planning'
+import {pages,prefix} from './paths.js'
+import {DatabaseBackup,Smartphone} from 'lucide-react'
 import {Leaf,Arc,Sprig,Week,TimeNum,Theme,Graph,Bars} from './Art'
 import {day,min,clock,md,idx,shift,week,cn,pad,dateOf,mid,key,total,elapsed,portion,hm,sleepMin,dur,base,useDesk,palette,gone} from './state'
 
@@ -34,13 +38,14 @@ export default function Desk({uid,offlineShell=false,signOut=''}){
  return <Workspace {...desk} uid={uid} offlineShell={offlineShell} signOut={signOut}/>
 }
 
-function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
+function Workspace({rows,status,save,sync,restore,uid,offlineShell,signOut,lock}){
  const offline=useOffline(uid,offlineShell)
  const updates=useUpdates(offline)
- const [campus,setCampus]=useState(()=>{try{return localStorage.getItem('zs-scene')!=='classic'}catch{return true}})
- function scenery(value){setCampus(value);try{localStorage.setItem('zs-scene',value?'campus':'classic')}catch{}}
+ const offlineName=offline.portable?'本机存储':pages?'安装与离线':'同步与离线'
+ const [campus,setCampus]=useState(()=>{try{return localStorage.getItem(prefix+'zs-scene')!=='classic'}catch{return true}})
+ function scenery(value){setCampus(value);try{localStorage.setItem(prefix+'zs-scene',value?'campus':'classic')}catch{}}
 
- const [now,setNow]=useState(Date.now),today=dateOf(now),[d,date]=useState(today),[theme,setT]=useState(()=>{try{return localStorage.getItem('zs-theme')||'day'}catch{return 'day'}})
+ const [now,setNow]=useState(Date.now),today=dateOf(now),[d,date]=useState(today),[theme,setT]=useState(()=>{try{return localStorage.getItem(prefix+'zs-theme')||'day'}catch{return 'day'}})
  const [modal,M]=useState(null),[filter,F]=useState(''),[selected,S]=useState(''),[imm,I]=useState(false),[mode,U]=useState('focus'),[len,L]=useState(null),[toast,T]=useState(null),[view,V]=useState('auto'),[order,O]=useState('time'),[noteSearch,NS]=useState(''),[sound,A]=useState('off'),[mon,setMon]=useState(d.slice(0,7)+'-01'),[draftPid,DP]=useState('')
  const [once,setOnce]=useState(false),loadedAt=useRef(now)
  const timerRef=useRef(''),audioRef=useRef(null),lastDay=useRef(today),toastRef=useRef(null)
@@ -81,7 +86,7 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  const count=countText(target?target-used:shown,!target),progress=target?Math.max(0,100-100*used/target):100*(shown%(60*min))/(60*min)
  const currentTitle=rest?'休息一下':timer?.title||active?.title||'自由专注'
  const close=()=>M(null),show=(page,item)=>{if(page==='calendar')setMon(d.slice(0,7)+'-01');if(page==='journal')NS('');if(page==='task'&&isDaily(item))page='daily';if(page==='task'){setOnce(!!item?.once);DP(item?.pid||filter||projects[0]?.id||'free')}M({page,item})}
- function themeSet(k){setT(k);try{localStorage.setItem('zs-theme',k)}catch{}}
+ function themeSet(k){setT(k);try{localStorage.setItem(prefix+'zs-theme',k)}catch{}}
  function notify(msg,undo){clearTimeout(toastRef.current);T({msg,undo});toastRef.current=setTimeout(()=>T(null),undo?6000:3000)}
  function change(updates,msg,canUndo=false){
    const prev=canUndo?updates.map(p=>byId(p.id)||gone(p.id)):null;
@@ -93,13 +98,12 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  function select(t){if(timer&&t?.id!==timerTask){show('switchTask',{to:t,timerKey:timer.key});return}S(t?.id||'free');V('auto');if(!timer&&mode==='break'){U('focus');L(null)}close()}
  function addTask(){show('task')}
  function note(){show('note',review||{date:d,review:true})}
- function finish(t){if(isSubjectRow(t))return;const original=byId(t.id)||t;change([{...original,done:!t.done}],t.done?'已恢复任务':'已完成「'+t.title+'」',true);if(active?.id===t.id&&!t.done)S('')}
+ function finish(t){if(isSubjectRow(t))return;const original=isWords(t)?t:byId(t.id)||t;change([{...original,done:!t.done}],t.done?'已恢复任务':'已完成「'+t.title+'」',true);if(active?.id===t.id&&!t.done)S('')}
  function remove(item){if(timer&&(item.id===timer.task||item.id===timer.pid)){notify('请先结束正在进行的计时');return}change([gone(item.id)],'已删除',true);close()}
  function move(items,to){
   if(items.some(t=>t.id===timer?.task)){notify('请先结束正在进行的计时');return}
   change(items.map(t=>({...byId(t.id),date:to})),'已移至 '+md(to),true);S('');close()
  }
- function exportAll(){const url=URL.createObjectURL(new Blob([JSON.stringify({name:'知时',date:today,items:rows},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='知时-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
  function audio(){
    try{const a=audioRef.current??=new (window.AudioContext||window.webkitAudioContext)();if(a.state==='suspended')a.resume().catch(()=>{});return a}catch{return null}
  }
@@ -150,8 +154,10 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
    else {close();notify(t.rest?'休息已结束':'计时已结束')}
  }
  useEffect(()=>{
-  const tick=()=>setNow(Date.now());let interval=setInterval(tick,timer?.start?350:15000);
-  document.addEventListener('visibilitychange',tick);return ()=>{clearInterval(interval);document.removeEventListener('visibilitychange',tick)}
+  const tick=()=>setNow(Date.now())
+  const interval=setInterval(()=>{if(!document.hidden)tick()},timer?.start?400:10000)
+  window.addEventListener('pageshow',tick);window.addEventListener('focus',tick)
+  document.addEventListener('visibilitychange',tick);return ()=>{clearInterval(interval);window.removeEventListener('pageshow',tick);window.removeEventListener('focus',tick);document.removeEventListener('visibilitychange',tick)}
  },[timer?.start])
  useEffect(()=>{
    if(lastDay.current!==today&&!modal){if(d===lastDay.current){date(today);S('');V('auto')}lastDay.current=today}
@@ -164,10 +170,38 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
    if(e.key==='Escape')I(false);if(e.key==='n'&&!imm)addTask();if(e.code==='Space'&&e.target===document.body){e.preventDefault();start()}}
   window.addEventListener('keydown',keys);return ()=>window.removeEventListener('keydown',keys)
  })
+ const [hiddenTools,hideTools]=useState(false)
+ const fullRequested=useRef(false)
+ function enterRoom(){
+  I(true)
+  if(document.fullscreenEnabled&&!document.fullscreenElement){
+   fullRequested.current=true
+   document.documentElement.requestFullscreen().catch(()=>{fullRequested.current=false})
+  }
+ }
+ useEffect(()=>{
+  function onFull(){if(!document.fullscreenElement&&fullRequested.current){fullRequested.current=false;I(false)}}
+  document.addEventListener('fullscreenchange',onFull)
+  if(!imm&&fullRequested.current){
+   fullRequested.current=false
+   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+  }
+  return ()=>document.removeEventListener('fullscreenchange',onFull)
+ },[imm])
+ useEffect(()=>{
+  hideTools(false)
+  if(!imm||!timer?.start||modal?.page)return
+  let timeout
+  function reveal(){hideTools(false);clearTimeout(timeout);timeout=setTimeout(()=>hideTools(true),4200)}
+  const events=['pointermove','pointerdown','keydown','focusin','touchstart']
+  reveal()
+  for(const name of events)window.addEventListener(name,reveal,{passive:true})
+  return ()=>{clearTimeout(timeout);for(const name of events)window.removeEventListener(name,reveal)}
+ },[imm,timer?.start,modal?.page])
  const timePanel=<div className="timer card">
   <div className="timerTop"><button className="timerTitle" onClick={()=>timer?show('stop'):show('duration')}><Timer/>{rest?'休息计时':subjectSelected?'今日累计':!target?'正计时':'专注计时'}{cumulative&&!subjectSelected&&<small className="dailyCaption">今日累计</small>}{!timer&&<ChevronDown/>}</button><div className="row">
    <Btn i={sound==='off'?Headphones:AudioLines} label="环境音" cls={'icon '+(sound!=='off'?'lit':'')} on={()=>show('sounds')}/>
-   <Btn i={Maximize2} label="沉浸模式" on={()=>I(true)}/>
+   <Btn i={Maximize2} label="沉浸模式" on={enterRoom}/>
    <Btn i={SlidersHorizontal} label="计时设置" on={()=>timer?show('stop'):show('duration')}/>
   </div></div>
   <div className="dial"><Arc pct={progress}/>
@@ -184,7 +218,8 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  <div className="projectHdr"><b>我的科目</b><Btn i={Plus} label="添加科目" on={()=>show('project')}/></div>
  <div className="projects">{projects.map(p=><button className={filter===p.id?'here':''} key={p.id} onClick={()=>{F(filter===p.id?'':p.id);S('');V('auto');if(!timer&&mode==='break'){U('focus');L(null)}close()}}>{dot(p.color)}<span>{p.name}</span><small>{dated.filter(t=>!isSubjectRow(t)&&t.pid===p.id&&!t.done).length||''}</small></button>)}</div>
  <footer><div className="row"><Theme theme={theme} setTheme={themeSet}/><Btn i={Settings} label="偏好设置" on={()=>show('settings')}/></div>
- <button className="sync" title={offline.portable?"本机存储":"同步与离线"} onClick={()=>show('offline')}>{status==='云端已同步'?<CloudCheck/>:status.includes('待同步')?<CloudOff/>:<Cloud/>}{status}</button></footer></>
+ {pages&&<button className="installEntry" onClick={()=>show('offline')}><Smartphone/>安装与离线</button>}
+ <button className="sync" title={offlineName} onClick={()=>show('offline')}>{status==='云端已同步'?<CloudCheck/>:status.includes('待同步')?<CloudOff/>:<Cloud/>}{status}</button></footer></>
  const projectSelect=(pid,handler)=><select name="pid" key={pid} defaultValue={pid} onChange={handler}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}<option value="free">未分类</option></select>
  function statsPanel(){
    return <><StudyPie {...{today,now,d,entries,projects}} choose={day=>{F('');choose(day)}} links={anchor=>(<div className="activityLinks"><button className="weeklyEntry" onClick={()=>show('weekly',{anchor})}><NotebookPen/>每周复盘</button><button className="weeklyEntry" onClick={()=>show('month',{anchor})}><CalendarDays/>月度统计</button><button className="weeklyEntry" onClick={()=>show('year',{anchor})}><CalendarRange/>全年热力图</button></div>)}>{first=>{
@@ -227,7 +262,7 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  {!editing&&!once&&<Inputs label="重复安排"><select name="repeat"><option value="only">仅这一天</option><option value="daily">连续 7 天，含当天</option><option value="weekly">每周这一天，共 4 次</option></select></Inputs>}
  <label className="check"><input type="checkbox" name="priority"  defaultChecked={t.priority}/>置顶为今日重点</label></Form>)
  case 'move':return DD('安排未完成任务',<Form text="移动任务" submit={fd=>{const check=[...document.querySelectorAll('dialog [name=move]:checked')].map(e=>byId(e.value));if(!check.length)return notify('请选择要移动的任务');move(check,fd.to)}}>{pendingMoves.map(a=><label key={a.id} className="check"><input type="checkbox" defaultChecked name="move" value={a.id}/>{a.title}</label>)}<Inputs label="移动到"><input name="to" type="date" defaultValue={shift(d,1)} required/></Inputs></Form>)
- case 'project':return DD(editing?'编辑科目':'添加科目',<Form submit={fd=>{if(!fd.name.trim())return notify('请填写科目');change([{id:t.id||key(),type:'project',name:fd.name.trim(),color:fd.color}],'已保存科目');close()}} onDelete={editing?()=>{if(tasks.some(a=>a.pid===t.id)||entries.some(e=>e.pid===t.id))return notify('请保留有任务或学习记录的科目');F('');remove(t)}:null}>
+ case 'project':return DD(editing?'编辑科目':'添加科目',<Form submit={fd=>{if(!fd.name.trim())return notify('请填写科目');change([{id:t.id||key(),type:'project',name:fd.name.trim(),color:fd.color}],'已保存科目');close()}} onDelete={editing?()=>{if(tasks.some(a=>a.pid===t.id)||entries.some(e=>e.pid===t.id)||rows.some(r=>r.type==='routine'&&r.pids.includes(t.id)))return notify('请保留有任务或学习记录的科目');F('');remove(t)}:null}>
  <Inputs label="科目名称"><input required name="name" maxLength={14} defaultValue={t.name} autoFocus/></Inputs>
  <div className="colors">{palette.map((c,i)=><label key={c} style={{background:c}}><input type="radio" name="color" value={c} defaultChecked={t.color===c||!editing&&projects.length%8===i}/><Check/></label>)}</div></Form>)
  case 'log':return DD(editing?'编辑专注记录':'补记专注',<Form onDelete={editing?()=>remove(t):null} submit={fd=>{
@@ -260,8 +295,8 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  case 'calendar':{return DD('日历计划',<>
  <div className="between"><Btn label="上月" i={ChevronLeft} on={()=>setMon(shift(mon,-1).slice(0,7)+'-01')}/><b>{mon.slice(0,4)} 年 {+mon.slice(5,7)} 月</b><Btn label="下月" i={ChevronRight} on={()=>setMon(shift(mon,32).slice(0,7)+'-01')}/></div>
  <MonthLink rows={rows} month={mon.slice(0,7)} show={show}/>
- <SchoolCalendar {...{mon,d,today,tasks:checklist,goals}} choose={a=>{F('');choose(a)}}/>
- <div className="between"><small>日期下方为已完成 / 总任务</small><button className="secondary" onClick={home}>回到今天</button></div></>,true)}
+ <SchoolCalendar {...{mon,d,today,tasks:checklist,goals,school:pref.school!==false,occasions:list('occasion')}} choose={a=>{F('');choose(a)}}/>
+ <div className="between"><button className="textbtn" onClick={()=>show('school')}><Settings2/>校历设置</button><button className="secondary" onClick={home}>回到今天</button></div></>,true)}
  case 'goals':return DD('长期目标',<><MonthLink rows={rows} month={today.slice(0,7)} show={show}/><button className="feature" onClick={()=>show('exam')}><Flag/>{pref.label}<b>{pref.exam}</b><PenLine/></button>
  {goals.sort((a,b)=>a.done-b.done||a.date.localeCompare(b.date)).map(g=><div key={g.id} className="menuItem"><button className={'box '+(g.done?'done':'')} onClick={()=>save({...g,done:!g.done})} aria-label="切换目标完成状态">{g.done&&<Check/>}</button><button className="grow" onClick={()=>show('goal',g)}>{g.title}<small>{g.done?'已完成':g.date+' · '+(g.date>=today?'剩余 '+Math.round((mid(g.date)-mid(today))/day)+' 天':'已到期')}</small></button><Btn i={PenLine} label="编辑目标" on={()=>show('goal',g)}/></div>)}
  <button className="primary full" onClick={()=>show('goal')}><Plus/>添加阶段目标</button></>)
@@ -277,8 +312,8 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  <textarea name="body" maxLength={20000} rows={8} required autoFocus placeholder={t.review?'今天弄懂了什么？\n\n还有什么疑问？\n\n明天先做哪一件？':'记下此刻的想法…'} defaultValue={t.body}/></Form>)
  case 'exam':return DD('设置倒计时',<Form submit={fd=>{if(!fd.label.trim())return notify('请填写名称');save({...pref,exam:fd.exam,label:fd.label.trim()});close()}}>
  <Inputs label="名称"><input name="label" required defaultValue={pref.label} maxLength={18}/></Inputs><Inputs label="目标日期"><input type="date" name="exam" defaultValue={pref.exam} required/></Inputs>
- <p>初始日期按参考图推算，供个人规划使用。请按实际考试安排调整。</p></Form>)
- case 'offline':return DD(offline.portable?'本机存储':'同步与离线',<>{updater}<OfflinePanel {...{offline,status,sync,uid}}/></>)
+ <p>默认日期仅供规划。请按实际考试安排调整。</p></Form>)
+ case 'offline':return DD(offlineName,<>{updater}<OfflinePanel {...{offline,status,sync,uid}}/></>)
  case 'quickSwitch':{
    const valid=timer&&timer.key===t.timerKey&&courses.some(c=>c.id===t.to.id)
    return DD('切换到'+t.to.title+'？',<>
@@ -311,26 +346,33 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
   }}>退出并清除本机副本</button></div>
  </>)
  case 'campus':return DD(campus?'南京大学':'经典自习室',<Gallery campus={campus} dark={dark} setTheme={themeSet}/>,true)
+ case 'backup':return DD('备份与恢复',<Backup {...{uid,rows,timer,restore,notify,close}}/>)
+ case 'routine':return DD('每日安排',<Routines {...{rows,today,change,notify,close,show,timer}}/>)
+ case 'school':return DD('校历设置',<CalendarPrefs {...{pref,today,change,notify}} occasions={list('occasion')}/>)
  case 'settings':return DD('偏好设置',<>{updater}
  <section className="updatePanel">
    <div className="between"><b>{uid?'我的账号':'本机模式'}</b>
    {signOut&&<button className="secondary" onClick={()=>show('logout')}>退出登录</button>}</div>
    <p>{uid?'任务、手记和专注记录按账号分开保存。若使用共用设备，请在离开时退出登录。':'数据保存在此浏览器内。同一浏览器的其他使用者也能看到，请使用个人浏览器。'}</p>
  </section>
+ <button className="menuItem" onClick={()=>show('routine')}><ListChecks/>每日安排<small>科目与单词量</small><ChevronRight/></button>
+ <button className="menuItem" onClick={()=>show('backup')}><DatabaseBackup/>备份与恢复<ChevronRight/></button>
+ <button className="menuItem" onClick={()=>show('school')}><CalendarDays/>校历设置<ChevronRight/></button>
  <SceneryPicker campus={campus} select={scenery} dark={dark}/>
  <div className="between"><b>日间 / 夜读 / 自动</b><Theme theme={theme} setTheme={themeSet}/></div>
  <p>自动模式在北京时间 18:00 至次日 06:30 使用夜读主题。</p>
  <button className="menuItem" onClick={()=>show('exam')}><Flag/>{pref.label}<small>{pref.exam}</small><PenLine/></button>
- <button className="menuItem" onClick={()=>show('offline')}><CloudCheck/>{offline.portable?'本机存储':'同步与离线'}<small>{offline.state==='ready'?'离线已就绪':status}</small><ChevronRight/></button>
+ <button className="menuItem" onClick={()=>show('offline')}>{pages?<Smartphone/>:<CloudCheck/>}{offlineName}<small>{offline.state==='ready'?'离线已就绪':status}</small><ChevronRight/></button>
  <button className="menuItem" onClick={()=>show('subjects')}><Folder/>管理科目<PenLine/></button>
  <Form submit={fd=>{save({...pref,minute:+fd.minute,rest:+fd.rest,city:fd.city.trim()||'南京',water:!!fd.water});L(null);close();notify('偏好已保存')}}>
  <Inputs label="桌面地点"><input name="city" defaultValue={pref.city} maxLength="12"/></Inputs>
  <div className="fields"><Inputs label="专注（分钟）"><input type="number" min={1} max={180} required name="minute" defaultValue={pref.minute}/></Inputs><Inputs label="休息（分钟）"><input name="rest" required type="number" min={1} max={60} defaultValue={pref.rest}/></Inputs></div>
  <label className="check"><input name="water" type="checkbox" defaultChecked={pref.water}/>计时结束提示音</label>
- <div className="between"><button type="button" className="textbtn" onClick={exportAll}><Download/>导出学习数据</button><small>{status}</small></div>
+ <small>{status}</small>
  {tasks.some(t=>t.id.startsWith('sample'))&&<button type="button" className="textbtn fade" onClick={()=>{const demo=tasks.filter(t=>t.id.startsWith('sample'));if(demo.some(t=>timer?.task===t.id))return notify('请先结束示例任务计时');change(demo.map(t=>gone(t.id)),'已清除初始示例任务',true);close()}}>清除初始示例任务</button>}
  </Form></>)
- case 'subjects':return DD('管理科目',<>{projects.map(p=><button className="menuItem" key={p.id} onClick={()=>show('project',p)}>{dot(p.color)}{p.name}<PenLine/></button>)}<button className="primary full" onClick={()=>show('project')}>添加科目</button></>)
+ case 'subjects':return DD('管理科目',<>{projects.map(p=><button className="menuItem" key={p.id} onClick={()=>show('project',p)}>{dot(p.color)}{p.name}<PenLine/></button>)}<button className="primary full" onClick={()=>show('project')}>添加科目</button>
+ <button className="secondary full" onClick={()=>show('routine')}>设置每日安排</button></>)
  }
  }
  const monthlyGoal=byId(monthId(today.slice(0,7)))
@@ -359,7 +401,8 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  const statData={days,entries,sleep,tasks,today,selected:d,choose}
  return <div className={'app '+(dark?'dark':'light')+(campus?' campus':' campus classic')}>
  <div className="scene"/>
- {imm?<main className="quietRoom">
+ {status.includes('不足')&&<button className="storageAlert" onClick={()=>show('backup')}>本机未能保存，点此导出备份</button>}
+ {imm?<main className={'quietRoom'+(hiddenTools?' still':'')}>
   <header>
    <div className="roomName"><Leaf/>知时</div>
    <time>{md(today)}　{clock(now)}</time>
@@ -396,18 +439,18 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  <div className="hero">
  <div className="quad" aria-hidden="true"/>
  {!campus&&<Btn cls="viewSnow" i={Maximize2} label="欣赏经典自习室插画" on={()=>show('campus')}/>}
- <div className="dateBlock"><div className="row"><Btn i={Menu} label="菜单" cls="mobile icon" on={()=>show('menu')}/><span className="place"><MapPin/>{pref.city}</span><i className="sep"/><span>{d.slice(0,4)} 年</span><i className="sep"/><span className="clock">{clock(now)}</span><Btn i={dark?Sun:Moon} cls="mobile icon skin" label="切换日夜" on={()=>themeSet(dark?"day":"night")}/></div>
+ <div className="dateBlock"><div className="row"><Btn i={Menu} label="菜单" cls="mobile icon" on={()=>show('menu')}/><span className="place"><MapPin/>{pref.city}</span><i className="sep"/><span>{d.slice(0,4)} 年</span><i className="sep"/><span className="clock">{clock(now)}</span><Btn i={Settings} cls="mobile icon mobilePrefs" label="偏好设置" on={()=>show('settings')}/><Btn i={dark?Sun:Moon} cls="mobile icon skin"  label="切换日夜" on={()=>themeSet(dark?"day":"night")}/></div>
  <button className="date" onClick={()=>show('calendar')}><strong>{md(d)}</strong><span>星期{cn[idx(d)]}</span>{d!==today&&<span className="back" onClick={e=>{e.stopPropagation();home()}}>今天</span>}</button>
  <div className="dayStudy" role="timer" aria-label="今日累计学习时长">
   <Timer/><span>今日累计</span><strong>{todayClock(entries,today,now)}</strong>
  </div></div>
- {monthlyGoal?<button className="badge monthBadge" onClick={()=>show('monthGoal')}><Target/><span>本月 · {monthlyGoal.title}</span><b>{completion(monthlyGoal).percent}%</b></button>:nextGoal&&<button className="badge"  onClick={()=>show('goals')}><Flag/><span>{nextGoal.title}</span>还剩 {Math.round((mid(nextGoal.date)-mid(today))/day)} 天</button>}
+ {monthlyGoal?<button className="badge monthBadge" onClick={()=>show('monthGoal')}><Target/><span>本月 · {monthlyGoal.title}</span><b>{completion(monthlyGoal).percent}%</b>{!completion(monthlyGoal).finished&&<small>{monthStatus(monthlyGoal.month,today)}</small>}</button>:nextGoal&&<button className="badge"  onClick={()=>show('goals')}><Flag/><span>{nextGoal.title}</span>还剩 {Math.round((mid(nextGoal.date)-mid(today))/day)} 天</button>}
  <div className="examWrap">
  {campus&&<button className="njuLabel" aria-label="欣赏南京大学校园插画" onClick={()=>show('campus')}><strong>南京大学</strong><small>NANJING UNIVERSITY</small></button>}
  <button className="exam" title="修改倒计时" onClick={()=>show('exam')}><span><Flag/>{pref.label}</span><div><strong>{Math.abs(remain)}</strong>{remain<0?'天前':'天'}</div></button></div>
  </div>
  <div className="board">
- <Week days={days} selected={d} today={today} choose={choose} items={checklist}/>
+ <Week days={days} selected={d} today={today} choose={choose} items={checklist} school={pref.school!==false} occasions={list('occasion')}/>
  <section className="card tasks">
  <div className="titleRow"><h2>{filter?<button className="filter" onClick={()=>F('')}>{project(filter).name}<X/></button>:d===today?'今日清单':'任务清单'}{checkable.length>0&&<small>{done} / {checkable.length}</small>}</h2>
  <div className="row"><Btn i={ArrowDownWideNarrow} label="排序" on={()=>show('sort')}/><Btn i={NotebookPen} label="随手记" cls="textbtn jot" on={()=>show('note',{date:d})}><span>随手记</span></Btn>
@@ -424,7 +467,7 @@ function Workspace({rows,status,save,sync,uid,offlineShell,signOut,lock}){
  {!sorted.length&&<div className="empty"><Leaf/><h3>{filter?'这个科目当天还没有安排':'给这一天留点计划'}</h3><div className="row"><button className="secondary" onClick={addTask}><Plus/>添加任务</button>{previous.length>0&&<button className="primary" onClick={copyPrevious}>沿用前一天</button>}</div></div>}
  </div>
  <div className="taskFooter"><Sprig/><div className="ribbon"><Leaf/></div><div className="pickText"><b>{active?.title||currentTitle}</b><small>{rest?'休息时间不计入专注':active?.id?focusTime(active)||!active.mins?progressText(active):(active.clock?active.clock+' 开始  ·  ':'')+'计划 '+dur(active.mins*min):fixedUp?'正计时 · 只记录实际时长':'自选时长，随时开始'}</small></div>
- <button className="primary focusBtn" onClick={()=>{if(timer?.start)I(true);else start()}}>{timer?.start?<Maximize2/>:<Play/>}{timer?.start?'沉浸专注':timer?'继续学':rest?'休息一下':(cumulative?shown>=1000:focusTime(active))?'接着学':'开始学习'}</button>
+ <button className="primary focusBtn" onClick={()=>{if(timer?.start)enterRoom();else start()}}>{timer?.start?<Maximize2/>:<Play/>}{timer?.start?'沉浸专注':timer?'继续学':rest?'休息一下':(cumulative?shown>=1000:focusTime(active))?'接着学':'开始学习'}</button>
  </div>
  </section>
  {timePanel}
