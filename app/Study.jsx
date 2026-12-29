@@ -1,10 +1,11 @@
-import {MathBooks} from './MathBooks'
+import {MathBooks} from './MathBooks.jsx'
+import {PosterButton} from './Poster'
 import {mathBooks,bookReview} from './mathBooks.js'
-import {dailyList} from './daily.js'
+import {dailyList,dailyCourses} from './daily.js'
 import React,{useState} from 'react'
 import {Plus,CalendarPlus,PenLine,ChevronLeft,ChevronRight,NotebookPen,Check,ChartNoAxesCombined,Trash2,BookOpen} from 'lucide-react'
 import {key,gone,md,week,shift,dur,cn} from './state'
-import {stages,syllabus,summarize,nextStep} from './studyData.js'
+import {stages,syllabus,summarize,nextStep,weeklyBalance} from './studyData.js'
 
 export function Study({rows,projects,entries,tasks,today,now,d,show,change,choose,weekly}){
  const courses=syllabus(rows,projects),books=mathBooks(rows)
@@ -78,10 +79,11 @@ function Report({courses,projects,entries,tasks,today,now,d,rows,show,schedule,c
  const r=summarize(anchor,now,entries,dailyList(rows,days).checklist,projects)
  if(!r)return <button className="secondary full" onClick={()=>set(today)}>回到本周</button>
  const step=nextStep(courses,r,current)
+ const balance=weeklyBalance(dailyCourses(rows,current?today:days[6]),r)
  const saved=rows.find(n=>n.type==='note'&&n.id==='weekly_'+days[0])
  const completion=r.count?r.done+' / '+r.count:'暂无任务'
  function note(){
-  const body=['每周复盘 · '+r.period,'专注 '+dur(r.sum)+' · 学习 '+r.active+' 天 · 任务完成 '+completion,r.comparison,r.headline,
+  const body=['每周复盘 · '+r.period,'专注 '+dur(r.sum)+' · 学习 '+r.active+' 天 · 任务完成 '+completion,r.comparison,r.headline,balance?.text||'',
     ...r.subjects.map(p=>p.name+'　'+dur(p.ms)),'','下一步',step.text,'','这周真正学会了什么？','','下周最想解决的问题是？',''].join('\n')
   show('note',saved||{id:'weekly_'+days[0],date:current?today:days[6],body,review:false,weeklyDraft:true})
  }
@@ -101,12 +103,15 @@ function Report({courses,projects,entries,tasks,today,now,d,rows,show,schedule,c
   <div className="reviewStats"><span>学习 <b>{r.active} 天</b></span><span>{current?'截至今日完成':'当周完成'} <b>{completion}</b></span></div>
   <p>{r.headline}</p>
   {r.subjects.map(p=><div className="courseTime" key={p.pid}><span>{p.name}</span><div><i style={{width:p.ms/r.sum*100+'%',background:p.color}}/></div><b>{dur(p.ms)}</b></div>)}
+  {balance&&<div className="balance25"><b>每日科目回顾</b><p>{balance.text}</p>
+   {current&&balance.low.length>0&&<button className="textbtn" onClick={()=>show('task',{pid:balance.low[0].pid,date:today,clock:'',title:balance.low[0].name+' · 复习'})}><CalendarPlus/>安排一次复习</button>}</div>}
   <section className="step">
    <b>下一步</b><p>{step.text}</p>
    {step.c?<button className="secondary" onClick={()=>schedule(step.course,step.c)}><CalendarPlus/>安排复习</button>:
     step.task?<button className="secondary" onClick={()=>show('task',step.task)}>查看任务</button>:
     !r.sum?<button className="secondary" onClick={()=>show('log',{date:current?today:days[6]})}>补记专注</button>:null}
   </section>
+  <PosterButton key={days[0]} report={r}/>
   <small className="reportFoot">按北京时间统计，和上周同一时段比较。完成数按任务计划日期计入，仅统计到当天，未使用的示例不计入。{saved?' 手记已保存，后续统计变化不会覆盖原文。':''}</small>
   <div className="between reportBtns"><button className="textbtn" onClick={()=>show('progress')}><BookOpen/>考研进度</button>
    <button className="primary" onClick={note}><NotebookPen/>{saved?'查看复盘手记':'写入手记草稿'}</button></div>

@@ -1,4 +1,4 @@
-name: 知时测试与构建
+name: 知时测试与发布
 on:
   push:
     branches: [main]
@@ -20,3 +20,27 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run test:browser
+      - name: Package the public site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: outputs/pages
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

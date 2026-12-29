@@ -1,13 +1,13 @@
 import React,{useState} from 'react'
 import {Flag,Target,ChevronLeft,ChevronRight,Check,Plus,X,PenLine,Trash2,NotebookPen,CalendarPlus} from 'lucide-react'
-import {gone,md,key} from './state'
+import {gone,md,key,dateOf} from './state'
 import {monthId,adjacentMonth,monthName,monthEnd,normalizeGoal,monthStatus,completion,recap} from './monthPlan'
 
 export function MonthLink({month,rows,show}){
  const goal=rows.find(r=>r.id===monthId(month))
  const info=goal&&completion(goal)
  return <button className="monthLink" onClick={()=>show('monthGoal',{month})}>
-   <Target/><span><small>{+month.slice(5)} 月阶段大目标{goal?' · '+(info.finished?'已达成':info.percent+'%'):''}</small>
+   <Target/><span><small>{+month.slice(5)} 月阶段大目标{goal?' · '+(info.finished?'已达成':info.percent+'% · '+monthStatus(month,dateOf(Date.now()))):''}</small>
    <b>{goal?.title||'设定这个月最重要的一件事'}</b></span><ChevronRight/>
  </button>
 }

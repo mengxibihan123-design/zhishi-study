@@ -1,5 +1,6 @@
+import {root} from './paths.js'
 export async function checkRelease(local,enabled,refreshOffline){
- const response=await fetch('/version.json?check='+Date.now(),{
+ const response=await fetch(root+'version.json?check='+Date.now(),{
    cache:'no-store',credentials:'same-origin',redirect:'error',signal:AbortSignal.timeout(12000)
  })
  if(!response.ok)throw Error('version unavailable')
