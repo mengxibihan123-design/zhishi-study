@@ -21,41 +21,64 @@ export function displayDates(d,today,month){
 }
 
 // Virtual defaults use the same key on every device. Only explicit changes need a write.
+export function routineFor(rows,date){
+ let chosen=null
+ for(const row of rows)if(row.type==='routine'&&row.date<=date&&(!chosen||chosen.date<row.date))chosen=row
+ return chosen||{pids:[null,null,null],words:200}
+}
+export function dailyCourses(rows,date){
+ const {pids}=routineFor(rows,date)
+ const projects=rows.filter(t=>t.type==='project')
+ const index=new Map(rows.map(t=>[t.id,t]))
+ return tracks.map(({code,pid},order)=>{
+  const names=subjects[code]
+  const linked=index.get('link_'+code)?.pid
+  const project=projects.find(p=>p.id===linked)||projects.find(p=>p.id===pid)||projects.find(p=>names.includes(clean(p.name)))
+  const selected=pids[order]&&index.get(pids[order])
+  const custom=selected?.type==='project'
+  return {code,order,names:custom?[selected.name]:names,pid:custom?selected.id:project?.id||pid,custom,enabled:pids[order]!==''}
+ })
+}
 export function dailyList(rows,dates){
  const tasks=rows.filter(t=>t.type==='task')
- const projects=rows.filter(t=>t.type==='project')
  const index=new Map(rows.map(t=>[t.id,t]))
  const ranks=new Map(),byDay=new Map()
  for(const task of tasks){
   if(!byDay.has(task.date))byDay.set(task.date,[])
   byDay.get(task.date).push(task)
  }
- const courses=tracks.map(({code,pid},order)=>{
-  const names=subjects[code]
-  const linked=index.get('link_'+code)?.pid
-  const project=projects.find(p=>p.id===linked)||projects.find(p=>p.id===pid)||projects.find(p=>names.includes(clean(p.name)))
-  return {code,names,order,pid:project?.id||pid}
- })
+ const since=index.get('pref')?.since
  for(const date of new Set(dates)){
-  if(date<firstDay)continue
+  if(date<(since||firstDay))continue
+  const courses=dailyCourses(rows,date)
+  const {words}=routineFor(rows,date)
   const existing=byDay.get(date)||[]
-  for(const {code,names,order,pid} of courses){
+  for(const {code,names,order,pid,enabled,custom} of courses){
+   if(!enabled)continue
    const id='daily_'+code+'_'+date
    const prior=index.get(id)||existing.find(t=>!t.once&&!ranks.has(t.id)&&!isDaily(t)&&t.pid===pid&&names.includes(clean(t.title)))
-   if(!prior)tasks.push({type:'task',date,id,pid,title:names[0],mins:0,clock:'',done:false,priority:false,order})
+   if(!prior)tasks.push({type:'task',date,id,pid,custom,title:names[0],mins:0,clock:'',done:false,priority:false,order})
    ranks.set(prior?.id||id,order)
   }
   // An independent daily checkbox. Never put it in ranks or in the timed courses.
-  if(date>=wordsStart){
+  if(words>0&&date>=(since||wordsStart)){
    const id='words_'+date
-   const equivalent=existing.some(t=>t.once&&/^(英语)?(背)?(单词200个?|200个?单词)$/.test(clean(t.title)))
+   const equivalent=existing.some(t=>t.once&&new RegExp('^(英语)?(背)?(单词'+words+'个?|'+words+'个?单词)$').test(clean(t.title)))
    if(!index.has(id)&&!equivalent)tasks.push({type:'task',date,id,pid:courses.find(c=>c.code==='english').pid,
-     title:'英语单词 200 个',once:true,clock:'',mins:0,done:false,priority:false,order:0})
+     title:'英语单词 '+words+' 个',once:true,clock:'',mins:0,done:false,priority:false,order:0})
   }
  }
  // Only the three subject rows act as permanent timer controls. Never infer
  // this from a project ID: chapters and vocabulary still have checkboxes.
  const isSubjectRow=t=>isDaily(t)||ranks.has(t?.id)
+ for(let i=tasks.length-1;i>=0;i--){
+  const t=tasks[i]
+  if(isWords(t)&&!t.done){
+   const {words}=routineFor(rows,t.date)
+   if(!words)tasks.splice(i,1)
+   else tasks[i]={...t,title:'英语单词 '+words+' 个'}
+  }
+ }
  const checklist=tasks.filter(t=>!isSubjectRow(t))
  // Ignore old completion flags in the view without touching saved records.
  const display=tasks.map(t=>t.done&&isSubjectRow(t)?{...t,done:false}:t)
@@ -72,8 +95,10 @@ export function dailyTime(task,entries,tasks){
  const shared=tasks.some(t=>t.date===task.date&&t.pid===task.pid&&t.id!==task.id&&isDaily(t))
  const code=codeOf(task.id)
  return entries.reduce((sum,e)=>{
+  // A user can change or swap slots after studying. Time belongs to the project.
+  if(!shared)return sum+(e.pid===task.pid?portion(e,task.date):0)
   const track=codeOf(e.task)
-  if(track?track!==code:shared||e.pid!==task.pid)return sum
+  if(track!==code||e.pid!==task.pid)return sum
   return sum+portion(e,task.date)
  },0)
 }

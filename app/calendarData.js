@@ -38,3 +38,13 @@ export function activity(year,entries,projects,now,filter=''){
  }
  return {months,sum,active}
 }
+
+// Longest consecutive run entirely within the visible month or year.
+export function peakRun(days){
+ let n=0,longest=0,end=''
+ for(const {date,ms} of days){
+  n=ms>0?n+1:0
+  if(n>longest){longest=n;end=date}
+ }
+ return {longest,end}
+}

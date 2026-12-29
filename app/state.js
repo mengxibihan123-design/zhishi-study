@@ -1,4 +1,5 @@
 import {useEffect,useState,useRef} from 'react'
+import {recordPath} from './paths.js'
 export const min=60000,day=86400000,zone=8*3600000, cn='一二三四五六日',palette=['#379785','#5587db','#d58e44','#cb6b7a','#9076c2','#80a24d','#c3a252','#567c92'];
 export const pad=n=>String(n).padStart(2,'0'),key=()=>Math.random().toString(36).slice(2)+Date.now().toString(36);
 export const dateOf=t=>new Date(t+zone).toISOString().slice(0,10),mid=d=>Date.parse(d+'T00:00:00+08:00'),shift=(d,n)=>dateOf(mid(d)+n*day),idx=d=>(new Date(d+'T00:00:00Z').getUTCDay()+6)%7,week=d=>Array.from({length:7},(_,i)=>shift(d,i-idx(d))),md=d=>+d.slice(5,7)+'月'+ +d.slice(8)+'日',clock=t=>new Date(t+zone).toISOString().slice(11,16),hm=s=>s?+s.slice(0,2)*60+ +s.slice(3):0;
@@ -15,8 +16,8 @@ export function seed(){
  const projects=['自动控制','数学二','英语二','期末复习','科研','生活'].map((name,i)=>({id:'p'+i,type:'project',name,color:palette[i]}));
  return [{...base,id:'pref'},...projects]
 }
-function engine(uid,onChange,status){
- const path='zhishi-v1:'+uid;
+export function engine(uid,onChange,status){
+ const path=recordPath(uid);
  const headers={'X-Desk-Owner':encodeURIComponent(uid)}
  const offline=()=>{if(uid&&alive)status(failed?'尚未保存':pending.size?'本机已存 · 待同步':'离线 · 本机已存')}
  let store={},pending=new Set(),busy=false,alive=true,woke=false,pulling=false,failed=false;
@@ -30,7 +31,11 @@ function engine(uid,onChange,status){
    if(alive)status(!uid?(failed?'存储空间不足':'保存在本机'):'正在同步')
  }
  function init(){
-    if(!store.pref)put(seed(),true);
+    if(!store.pref){
+     const rows=seed()
+     if(!uid)rows[0].since=dateOf(Date.now())
+     put(rows,true)
+    }
     if(!woke){woke=true; render()}
  }
  async function sync(pull=false){
@@ -66,6 +71,24 @@ function engine(uid,onChange,status){
    }catch{init();if(alive)status(failed?'尚未保存':'本机已存 · 待同步')}
    finally{busy=false;if(pulling&&alive){pulling=false;sync(true)}}
  }
+ function restore(rows){
+  if(uid||!alive)throw Error('请在本机模式下导入。')
+  if(store.timer?.value.type==='timer')throw Error('请先结束计时。')
+  if(failed)throw Error('请先导出记录，检查浏览器存储权限和空间。')
+  const latest=JSON.parse(localStorage.getItem(path)||'{}').store
+  if(!latest||Object.values(latest).some(item=>store[item.id]?.ts!==item.ts)){
+   throw Error('另一页面修改了学习记录，请刷新后重新导入。')
+  }
+  const next={...store}
+  const now=Date.now()
+  for(const {id,...value} of rows){
+   next[id]={id,ts:Math.max(now,(store[id]?.ts||0)+1),value}
+  }
+  // One storage write. If the quota is exceeded the previous copy remains intact.
+  try{localStorage.setItem(path,JSON.stringify({store:next,pending:[]}))}
+  catch{throw Error('本机空间不足，未写入备份。')}
+  store=next;render();status('保存在本机')
+ }
  const visible=()=>{if(!document.hidden)sync(true)}
  const storage=ev=>{
   if(!alive)return
@@ -85,10 +108,10 @@ function engine(uid,onChange,status){
  const fallback=setTimeout(()=>{if(!woke&&alive){init();status('本机已存 · 待同步')}},3400)
  const interval=setInterval(visible,24000);
  document.addEventListener('visibilitychange',visible);window.addEventListener('offline',offline);window.addEventListener('online',visible);window.addEventListener('storage',storage);
- return {save:(...rows)=>{put(rows);sync()},sync:()=>{if(uid&&navigator.onLine)status('正在同步');sync(true)},stop(){alive=false;clearInterval(interval);clearTimeout(fallback);document.removeEventListener('visibilitychange',visible);window.removeEventListener('offline',offline);window.removeEventListener('online',visible);window.removeEventListener('storage',storage)}}
+ return {restore,save:(...rows)=>{put(rows);sync()},sync:()=>{if(uid&&navigator.onLine)status('正在同步');sync(true)},stop(){alive=false;clearInterval(interval);clearTimeout(fallback);document.removeEventListener('visibilitychange',visible);window.removeEventListener('offline',offline);window.removeEventListener('online',visible);window.removeEventListener('storage',storage)}}
 }
 export function useDesk(uid){
  const [rows,set]=useState(null),[status,mark]=useState('正在同步'),ref=useRef();
  useEffect(()=>{const e=engine(uid,set,mark);ref.current=e;return ()=>e.stop()},[uid])
- return {rows,status,lock:()=>{ref.current?.stop();set(null);mark("已退出")},save:(...items)=>ref.current.save(...items),sync:()=>ref.current.sync()}
+ return {rows,status,restore:items=>ref.current.restore(items),lock:()=>{ref.current?.stop();set(null);mark("已退出")},save:(...items)=>ref.current.save(...items),sync:()=>ref.current.sync()}
 }

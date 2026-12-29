@@ -66,3 +66,21 @@ export function nextStep(courses,report,isCurrent){
  if(!report.sum)return {text:'从一次专注开始，或补记已经学过的时段。'}
  return {text:'试着回忆「'+report.subjects[0].name+'」里最容易出错的一点，在手记里写下下次如何检查。'}
 }
+
+export function weeklyBalance(courses,report){
+ if(!report.sum)return null
+ const seen=new Set()
+ const totals=[]
+ for(const c of courses){
+  if(!c.enabled||seen.has(c.pid))continue
+  seen.add(c.pid)
+  totals.push({pid:c.pid,name:c.names[0],ms:report.subjects.find(v=>v.pid===c.pid)?.ms||0})
+ }
+ if(totals.length<2)return null
+ const min=Math.min(...totals.map(v=>v.ms)),max=Math.max(...totals.map(v=>v.ms))
+ if(min===max&&min>0)return {text:'每日科目的投入时间相同。',low:[]}
+ const low=totals.filter(v=>v.ms===min)
+ const names=low.map(v=>'「'+v.name+'」').join('、')
+ const text=min===0?names+'还没有专注记录。':names+'投入最少，'+(low.length>1?'各':'')+dur(min)+'。'
+ return {low,text}
+}

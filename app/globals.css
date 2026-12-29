@@ -1120,3 +1120,59 @@ dialog:has(.campusGallery){width:min(95vw,1060px)}
 .accountEntry p{line-height:1.8;margin:18px 0}
 .accountEntry .primary{display:flex;justify-content:center;text-decoration:none;background:#644b76;color:white;border-radius:12px;padding:15px 20px}
 .accountEntry small{display:block;color:#716478;margin-top:18px;line-height:1.65}
+
+/* V2.5 · portable study desk */
+.installEntry,.streak25,.balance25,.restorePreview{background:var(--picked);border:1px solid var(--line);border-radius:14px;color:var(--main)}
+.installEntry{min-height:38px;gap:7px;font-size:.92rem;font-weight:550}
+.installEntry svg{width:18px}
+.streak25{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.94rem;padding:10px 14px;margin:12px 0}
+.balance25,.restorePreview{padding:14px 16px;margin:15px 0}
+.balance25 p,.restorePreview p{margin:8px 0;overflow-wrap:anywhere}
+.balance25 .textbtn{min-height:36px;padding:0}
+.occasionRow{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.occasionRow b{flex:1;overflow-wrap:anywhere}
+.occasionRow small{flex-shrink:0}
+.storageAlert{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);border-radius:12px;z-index:45;padding:10px;background:#753139;color:white;width:max-content;max-width:95vw}
+.inside [role=alert]{color:var(--hot);font-weight:550}
+.inside [hidden]{display:none!important}
+.posterView{margin-top:16px}
+.posterImg{display:block;width:min(100%,360px);height:auto;margin:14px auto;border-radius:20px;box-shadow:0 12px 36px #260b4924}
+.posterView .primary{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;gap:8px}
+.quietRoom :is(header,footer,.quietDetail,.quietControls){transition:opacity .45s}
+.quietRoom.still :is(header,footer,.quietDetail,.quietControls){opacity:0;pointer-events:none}
+.quietRoom.still{cursor:none}
+.quietRoom .quietTime{font-size:clamp(41px,min(18.5vw,22vh),260px)}
+.quietRoom footer button{overflow:hidden}
+.quietSubject{overflow-wrap:anywhere}
+.monthBadge small{font-size:.84em;white-space:nowrap;flex-shrink:0}
+.monthBadge b{white-space:nowrap}
+.campus .dateBlock>.row .mobilePrefs{margin:0;width:31px;height:36px}
+@media(min-width:961px){.dateBlock>.row .mobilePrefs{display:none}}
+@media(max-width:960px){
+ .inside input,.inside select,.inside textarea{font-size:16px}
+ .mobileNav button{min-height:46px}
+ .task .quickPlay{min-width:38px;min-height:38px}
+ .campus .dateBlock>.row .skin{width:32px;height:36px}
+ .inside{overscroll-behavior:contain}
+ .inside .menuItem{overflow-wrap:anywhere}
+ .quietRoom footer small{font-size:clamp(11px,3.55vw,16px)}
+}
+@media(max-width:740px){
+ .campus .hero .badge.monthBadge{top:51px;bottom:auto;max-width:calc(100% - 32px);width:fit-content}
+ .campus .hero:has(.monthBadge){min-height:194px}
+ .dateBlock>.row .mobilePrefs .lucide{width:18px}
+ .quietControls button{min-width:0;padding-inline:12px;font-size:.96rem}
+ .quietControls button.quietGo{min-width:105px}
+ .inside .restorePreview .actions{flex-wrap:wrap}
+ .inside .restorePreview .actions button{min-width:0}
+}
+@media(max-width:365px){
+ .quietRoom footer button{padding-inline:1px}
+ .quietRoom footer{gap:0}
+ .campus .dateBlock>.row{gap:2px}
+ .inside .menuItem{gap:6px;font-size:.95rem}
+ .inside .menuItem small{font-size:.8rem}
+ .monthBadge small{font-size:.76em}
+ .campus .hero .dateBlock .date span:not(.back){display:none}
+}
+@media(prefers-reduced-motion:reduce){.quietRoom :is(header,footer,.quietDetail,.quietControls){transition:none}}
